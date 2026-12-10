@@ -140,10 +140,16 @@ def extract_keys(db_dir, output_path, pid=None, platform_name=None,
             if remaining_salts:
                 print("    继续明文扫描（兼容 4.1.8 及更早版本）...")
                 hex_re = re.compile(rb"x'([0-9a-fA-F]{64,192})'")
-                key_map.update(scan_memory_for_keys(
-                    _all_region_data(reader, regions), hex_re, db_files, salt_to_dbs,
-                    key_map, remaining_salts, 0, pid_val, print,
-                ))
+                for base, size in regions:
+                    data = reader.read(base, size)
+                    if not data:
+                        continue
+                    scan_memory_for_keys(
+                        data, hex_re, db_files, salt_to_dbs, key_map,
+                        remaining_salts, base, pid_val, print,
+                    )
+                    if not remaining_salts:
+                        break
         finally:
             reader.close()
 
@@ -152,16 +158,6 @@ def extract_keys(db_dir, output_path, pid=None, platform_name=None,
 
     cross_verify_keys(db_files, salt_to_dbs, key_map, print)
     return save_results(db_files, salt_to_dbs, key_map, output_path, print)
-
-
-def _all_region_data(reader, regions):
-    """把可读区域拼成一个大 bytes（明文扫描用）。"""
-    parts = []
-    for base, size in regions:
-        data = reader.read(base, size)
-        if data:
-            parts.append(data)
-    return b"".join(parts)
 
 
 def _find_pids(pid, platform_name):
